@@ -1,0 +1,116 @@
+# La configuracion del yml tiene mayor prioridad que el AppConfig
+resilience4j:
+  circuitbreaker:
+    configs:
+      custom-config:
+        sliding-window-size: 6
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 4
+        slow-call-duration-threshold: 3s
+        slow-call-rate-threshold: 50
+    instances:
+      products:
+        base-config: custom-config
+  timelimiter:
+    configs:
+      limiter:
+        timeout-duration: 3s
+    instances:
+      products:
+        base-config: limiter
+
+server:
+  port: 8088
+
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: http://zipkin-server:9411/api/v2/spans
+
+spring:
+  application:
+    name: msvc-gateway-server
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://oauth-msvc:9100
+#           issuer-uri: http://127.0.0.1:9100
+      client:
+        registration:
+          client-app:
+            provider: spring
+            client-id: gateway-app
+            client-secret: "{noop}12345"  # Agregar {noop}
+            authorization-grant-type: authorization_code
+#            redirect-uri: http://gateway-msvc:8088/authorized # este no porque es local al gateway
+            redirect-uri: http://127.0.0.1:8088/authorized # este no porque es local al gateway
+            scope:
+              - openid
+              - profile
+            client-name: client-app
+        provider:
+          spring:
+            issuer-uri: http://oauth-msvc:9100
+#            issuer-uri: http://127.0.0.1:9100 # si la variable IP_ADDR existe la setea, sino deja la ip
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+          - id: oauth-msvc
+            uri: lb://oauth-msvc
+            predicates:
+            - Path=/api/oauth/**
+            filters:
+            - StripPrefix=2
+            - AddResponseHeader=Content-Type, application/json
+          - id: users-msvc
+            uri: lb://users-msvc
+            predicates:
+              - Path=/api/users/**
+            filters:
+              - RewritePath=/api/users/(?<segment>.*), /api-users/${segment}
+              - AddResponseHeader=Content-Type, application/json
+#          - id: msvc-products
+#            uri: lb://msvc-products
+#            predicates:
+#              - Path=/api/products/**
+#                - Header=token, \d+ # condiciones que debe cumplir el request header
+#                - Method=GET, POST # Metodos permitidos
+#                - Query=color, verde # Condicion del query param
+#                - Cookie=color, azul
+#                - Header=Content-Type, application/json
+#            filters:
+#              - RewritePath=/api/products/(?<segment>.*), /api-products/${segment}
+#                - name: SampleCookie #Filtro custom, viene de [SampleCookie]GatewayFilterFactory
+#                  args: # Atributos de la clase ConfigurationCookie
+#                    message: mensaje custom
+#                    name: cookie-test
+#                    value: value-contained
+#                - name: CircuitBreaker
+#                  args:
+#                    name: products
+#                    statusCodes: 500
+#                    fallbackUri: forward:/api/items/5
+#              - AddResponseHeader=Content-Type, application/json
+          - id: msvc-items
+            uri: lb://msvc-items
+            predicates:
+              - Path=/api/items/**
+            filters:
+              - RewritePath=/api/items/(?<segment>.*), /api-items/${segment}
+#                - AddRequestHeader=token-request, abcde
+#                - AddResponseHeader=token-response, 12345
+#                - AddRequestParameter=name, Leonel
+
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka-msvc:8761/eureka

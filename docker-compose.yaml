@@ -1,0 +1,186 @@
+services:
+    zipkin-server:
+        container_name: zipkin-server
+        image: zipkin-server
+        environment:
+            MYSQL_JDBC_URL: jdbc:mysql://db-zipkin:3306/zipkindb?user=root&password=root&useSSL=false&allowPublicKeyRetrieval=true
+        depends_on:
+            - db-zipkin
+        build:
+            context: ./zipkin
+            dockerfile: Dockerfile
+        ports:
+            - "9411:9411"
+        networks:
+            - app-network
+              
+    config-msvc:
+        container_name: config-msvc
+        image: config-msvc
+        ports:
+            - "8888:8888"
+        restart: always
+        build:
+            context: ./config-server
+            dockerfile: Dockerfile
+        networks:
+            - app-network
+
+    eureka-msvc:
+        container_name: eureka-msvc
+        image: eureka-msvc
+        depends_on:
+            - config-msvc
+            - zipkin-server
+        ports:
+            - "8761:8761"
+        build:
+            context: ./eureka-server
+            dockerfile: Dockerfile
+        networks:
+            - app-network
+
+    gateway-msvc:
+        container_name: gateway-msvc
+        restart: always
+        depends_on:
+            - eureka-msvc
+            - oauth-msvc
+            - zipkin-server
+            - products-msvc
+            - items-msvc
+            - users-msvc
+        image: gateway-msvc
+        environment:
+#            IP_ADDR: "http://192.168.0.5:9100"
+            IP_ADDR: "http://10.10.12.28:9100"
+#            IP_ADDR: "http://oauth-msvc:9100"
+        ports:
+            - "8088:8088"
+        build:
+            context: ./gateway-server-msvc
+            dockerfile: Dockerfile
+        networks:
+            - app-network
+
+    oauth-msvc:
+        container_name: oauth-msvc
+        image: oauth-msvc
+        restart: always
+        depends_on:
+            - eureka-msvc
+            - users-msvc
+            - zipkin-server
+
+        ports:
+            - "9100:9100"
+        build:
+            context: ./oauth-msvc
+            dockerfile: Dockerfile
+        networks:
+            - app-network
+
+    users-msvc:
+        container_name: users-msvc
+        image: users-msvc
+        depends_on:
+            - db-users
+            - eureka-msvc
+            - zipkin-server
+
+        build:
+            context: ./users-msvc
+            dockerfile: Dockerfile
+        networks:
+            - app-network
+
+    items-msvc:
+        container_name: items-msvc
+        image: items-msvc
+        ports:
+            - "8082:8082"
+            - "8083:8083"
+            - "8084:8084"
+        depends_on:
+            - eureka-msvc
+            - products-msvc
+            - zipkin-server
+
+        build:
+            context: ./items-msvc
+            dockerfile: Dockerfile
+        networks:
+            - app-network
+
+    products-msvc:
+#        container_name: products-msvc
+        image: products-msvc
+        deploy:
+            replicas: 3
+        depends_on:
+            - db-products
+            - eureka-msvc
+            - zipkin-server
+        build:
+            context: ./products-msvc
+            dockerfile: Dockerfile
+        networks:
+            - app-network
+
+    db-products:
+        image: postgres:17-alpine
+        container_name: db-products
+        environment:
+            POSTGRES_DB: products
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: postgres
+            PGDATA: /data/pgdata
+            PGTZ: America/Argentina/Buenos_Aires
+        volumes:
+            - products-postgres-data:/data/
+        ports:
+            - "5432:5432"
+        restart: always
+        networks:
+            - app-network
+
+    db-users:
+        image: postgres:17-alpine
+        container_name: db-users
+        environment:
+            POSTGRES_DB: users
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: postgres
+            PGDATA: /data/pgdata
+            PGTZ: America/Argentina/Buenos_Aires
+        volumes:
+            - users-postgres-data:/data/
+        ports:
+          - "5433:5432"
+        restart: always
+        networks:
+            - app-network
+    
+    db-zipkin:
+        image: mysql:8.0-debian
+        container_name: db-zipkin
+        environment:
+            MYSQL_DATABASE: zipkindb
+            MYSQL_ROOT_PASSWORD: root
+            TZ: America/Argentina/Buenos_Aires
+        command: --default-time-zone='America/Argentina/Buenos_Aires' --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+        volumes:
+            - mysql-data:/var/lib/mysql
+            - ./zipkin/init:/docker-entrypoint-initdb.d/
+        ports:
+            - "3306:3306"
+        restart: always
+        networks:
+            - app-network
+networks:
+    app-network:
+
+volumes:
+    users-postgres-data:
+    products-postgres-data:
+    mysql-data:

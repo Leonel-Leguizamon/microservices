@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: users-msvc
+
+  datasource:
+    #    url: ${DB_URL}
+    #    username: ${DB_USERNAME}
+    #    password: ${DB_PASSWORD}
+#    url: jdbc:postgresql://localhost:5433/users?sessionTimezone=America/Argentina/Buenos_Aires
+    url: jdbc:postgresql://db-users:5432/users?sessionTimezone=America/Argentina/Buenos_Aires
+    driver-class-name: org.postgresql.Driver
+    username: postgres
+    password: postgres
+
+  flyway:
+    locations: classpath:db/migration
+  jpa:
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: America/Argentina/Buenos_Aires
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+  mvc:
+    contentnegotiation:
+      favor-path-extension: false
+      favor-parameter: true
+      media-types:
+        json: application/json
+      default-media-type: application/json
+
+server:
+  servlet:
+    context-path: /api-users
+  port: ${PORT:0}
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: http://zipkin-server:9411/api/v2/spans
+
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka-msvc:8761/eureka
+  instance:
+    instance-id: ${spring.cloud.client.hostname}:${spring.application.name}:${random.value}
+    prefer-ip-address: true
+    #Crea instancias con puerto aleatorio
